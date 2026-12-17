@@ -1,0 +1,8 @@
+{
+  "name": "M2",
+  "description": "Security-audited, Windows 10 ready Rust desktop YouTube Music client rebranded to M2 with GitHub Actions build automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

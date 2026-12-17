@@ -1,0 +1,3 @@
+This is the portable build of M2 for Windows 10/11.
+While this file sits next to M2.exe, the app keeps its settings and caches in the "data" folder here.
+Delete this file to use the standard Windows user data folder (%APPDATA%\M2) instead.

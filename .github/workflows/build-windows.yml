@@ -1,0 +1,127 @@
+name: Build M2 for Windows 10
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-windows:
+    name: Windows 10 x64 (M2.exe + Installer + Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore missing static assets, locales, and vendored UI crates (v0.4.2)
+        shell: pwsh
+        run: |
+          $needsAssets = !(Test-Path "assets/icon/icon.ico") -or !(Test-Path "locales/en-US/app.ftl") -or !(Test-Path "site/badge") -or !(Test-Path "vendor/epaint/Cargo.toml")
+          if ($needsAssets) {
+            Write-Host "Fetching missing static assets, locales, and vendored UI crates from pinned upstream tag v0.4.2..."
+            Write-Host "Audited M2 files (src/*.rs, Cargo.toml, build.rs, installer/, .github/) will NOT be overwritten."
+            $tmp = Join-Path $env:RUNNER_TEMP "m2-assets-v0.4.2"
+            New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+            $tar = Join-Path $tmp "v0.4.2.tar.gz"
+            Invoke-WebRequest -Uri "https://github.com/grapedjuice/ytm-rs/archive/refs/tags/v0.4.2.tar.gz" -OutFile $tar -UseBasicParsing
+            tar -xzf $tar -C $tmp
+            $srcRoot = Join-Path $tmp "ytm-rs-0.4.2"
+
+            foreach ($dir in @("assets", "locales", "site/badge", "vendor", "src/testdata")) {
+              if (!(Test-Path $dir)) {
+                $from = Join-Path $srcRoot $dir
+                if (Test-Path $from) {
+                  $parent = Split-Path -Parent $dir
+                  if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+                  Copy-Item -Recurse -Force $from $dir
+                  Write-Host "Restored $dir"
+                }
+              }
+            }
+
+            if (!(Test-Path "Cargo.lock") -and (Test-Path (Join-Path $srcRoot "Cargo.lock"))) {
+              Copy-Item (Join-Path $srcRoot "Cargo.lock") "Cargo.lock"
+              Write-Host "Restored pinned Cargo.lock baseline"
+            }
+          } else {
+            Write-Host "All static assets, locales, and vendored crates are already present in the repository."
+          }
+
+      - name: Install Rust stable toolchain (Windows x64 MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Sync Cargo.lock for M2 package name
+        shell: pwsh
+        run: cargo metadata --format-version 1 > $null
+
+      - name: Run M2 security and unit tests
+        shell: pwsh
+        run: |
+          cargo test --bin M2 google_auth_url_rejects_untrusted_hosts_and_http -- --nocapture
+          cargo test --bin M2 updater_disabled_in_m2_reports_up_to_date_without_network -- --nocapture
+          cargo test --bin M2
+
+      - name: Build M2.exe (Windows 10 x64 Release)
+        shell: pwsh
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
+      - name: Build Windows 10 Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $isccCmd = $defaultPath
+            } else {
+              choco install innosetup -y --no-progress
+              $isccCmd = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            }
+          } else {
+            $isccCmd = $iscc.Source
+          }
+          & $isccCmd /DAppVersion=0.4.2 /DBinDir=..\target\x86_64-pc-windows-msvc\release installer\m2.iss
+
+      - name: Package Portable ZIP and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $outDir = "dist-windows"
+          $portableStage = Join-Path $env:RUNNER_TEMP "M2-portable"
+          New-Item -ItemType Directory -Force -Path $outDir, $portableStage | Out-Null
+
+          Copy-Item "target\x86_64-pc-windows-msvc\release\M2.exe" $portableStage
+          Copy-Item "installer\portable.txt" $portableStage
+          Copy-Item "LICENSE" $portableStage
+          Copy-Item "PRIVACY.md" $portableStage
+          Copy-Item "README.md" $portableStage
+
+          $zipPath = Join-Path $outDir "M2-portable-0.4.2.zip"
+          Compress-Archive -Path "$portableStage\*" -DestinationPath $zipPath -Force
+
+          Copy-Item "installer\Output\M2-setup-0.4.2.exe" $outDir
+
+          $hashes = Get-ChildItem $outDir -File | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $hashes | Out-File -Encoding ascii (Join-Path $outDir "SHA256SUMS.txt")
+          Get-Content (Join-Path $outDir "SHA256SUMS.txt")
+
+      - name: Upload Windows 10 M2 build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: M2-Windows10-x64
+          path: dist-windows/
+          retention-days: 30

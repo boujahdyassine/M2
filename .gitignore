@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+dist-windows/
+coverage/
+target/
+installer/Output/
+public/assets/aistudio/Paste_*
+.DS_Store
+*.log
+.env*
+!.env.example
