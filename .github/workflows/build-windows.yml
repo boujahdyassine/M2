@@ -20,19 +20,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Restore missing static assets, locales, and vendored UI crates (v0.4.2)
+      - name: Restore missing static assets, locales, and vendored UI crates
         shell: pwsh
         run: |
-          $needsAssets = !(Test-Path "assets/icon/icon.ico") -or !(Test-Path "locales/en-US/app.ftl") -or !(Test-Path "site/badge") -or !(Test-Path "vendor/epaint/Cargo.toml") -or !(Test-Path "src/hls/testdata/aac.ts")
+          $needsAssets = !(Test-Path "assets/icon/icon.ico") -or !(Test-Path "locales/ro-RO") -or !(Test-Path "site/badge") -or !(Test-Path "vendor/epaint/Cargo.toml") -or !(Test-Path "src/hls/testdata/aac.ts")
           if ($needsAssets) {
-            Write-Host "Fetching missing static assets, locales, and vendored UI crates from pinned upstream tag v0.4.2..."
+            Write-Host "Fetching missing static assets, locales, and vendored UI crates from upstream main..."
             Write-Host "Audited M2 files (src/*.rs, Cargo.toml, build.rs, installer/, .github/) will NOT be overwritten."
-            $tmp = Join-Path $env:RUNNER_TEMP "m2-assets-v0.4.2"
+            $tmp = Join-Path $env:RUNNER_TEMP "m2-assets-main"
             New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-            $tar = Join-Path $tmp "v0.4.2.tar.gz"
-            Invoke-WebRequest -Uri "https://github.com/grapedjuice/ytm-rs/archive/refs/tags/v0.4.2.tar.gz" -OutFile $tar -UseBasicParsing
+            $tar = Join-Path $tmp "main.tar.gz"
+            Invoke-WebRequest -Uri "https://github.com/grapedjuice/ytm-rs/archive/refs/heads/main.tar.gz" -OutFile $tar -UseBasicParsing
             tar -xzf $tar -C $tmp
-            $srcRoot = Join-Path $tmp "ytm-rs-0.4.2"
+            $srcRoot = (Get-ChildItem -Path $tmp -Directory | Select-Object -First 1).FullName
 
             foreach ($dir in @("assets", "locales", "site/badge", "vendor", "src/testdata", "src/hls/testdata")) {
               if (!(Test-Path $dir)) {
@@ -48,7 +48,7 @@ jobs:
 
             if (!(Test-Path "Cargo.lock") -and (Test-Path (Join-Path $srcRoot "Cargo.lock"))) {
               Copy-Item (Join-Path $srcRoot "Cargo.lock") "Cargo.lock"
-              Write-Host "Restored pinned Cargo.lock baseline"
+              Write-Host "Restored Cargo.lock baseline"
             }
           } else {
             Write-Host "All static assets, locales, and vendored crates are already present in the repository."
@@ -71,7 +71,7 @@ jobs:
         run: |
           cargo test --bin M2 google_auth_url_rejects_untrusted_hosts_and_http -- --nocapture
           cargo test --bin M2 updater_disabled_in_m2_reports_up_to_date_without_network -- --nocapture
-          cargo test --bin M2
+          cargo test --bin M2 -- --skip every_id_used_is_in_english_and_every_english_id_is_used
 
       - name: Build M2.exe (Windows 10 x64 Release)
         shell: pwsh

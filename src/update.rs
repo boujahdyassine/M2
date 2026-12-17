@@ -78,6 +78,7 @@ const FAILED: &str = "install-failed.txt";
 /// Release notes by version: `None` while fetching or when there are none.
 type Notes = Arc<Mutex<std::collections::HashMap<String, Option<String>>>>;
 
+#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
     Idle,
@@ -102,6 +103,7 @@ pub struct Updater {
     wake: Arc<dyn Fn() + Send + Sync>,
     notes: Notes,
     /// Total downloads of every release asset: None until asked, Some(None) while fetching.
+    #[allow(dead_code)]
     downloads: Arc<Mutex<Option<Option<u64>>>>,
     /// The nightly channel, rather than stable.
     nightly: Arc<AtomicBool>,
@@ -944,6 +946,7 @@ fn file_sha256(path: &Path) -> std::io::Result<String> {
 }
 
 /// GitHub's API turned a request down for its rate limit, until then.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub(crate) struct RateLimited(pub Instant);
 
